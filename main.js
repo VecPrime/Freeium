@@ -140,7 +140,27 @@ else {
       'net.speed': () => speed.run(emit)
     };
     ipcMain.handle('call', async (_e, name, ...args) => { const f = H[name]; if (!f) return { ok: false, error: 'Unknown action ' + name }; try { return await f(...args); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; } });
-    const autoCheck = () => updater.check(uiVersion).catch(() => {});
+    // Full-app updates (installer builds): electron-updater reads the latest GitHub release, downloads it quietly, then asks to restart.
+    let autoUp = null, fullReady = null;
+    if (app.isPackaged) {
+      try {
+        autoUp = require('electron-updater').autoUpdater;
+        autoUp.autoDownload = true; autoUp.autoInstallOnAppQuit = true; autoUp.logger = null;
+        autoUp.on('update-available', (i) => emit0('update:progress', { version: i.version, percent: 0 }));
+        autoUp.on('download-progress', (p) => emit0('update:progress', { percent: Math.round(p.percent) }));
+        autoUp.on('update-downloaded', (i) => { fullReady = i.version; emit0('update:ready', { version: i.version, notes: [], full: true }); });
+        autoUp.on('error', () => {});
+      } catch (e) { autoUp = null; }
+    }
+    H['upd.state'] = () => autoUp ? { ok: true, enabled: true, full: true, app: app.getVersion(), ui: uiVersion, bundled: uiVersion } : Object.assign(updater.state(), { ui: updater.state().ui || uiVersion, bundled: uiVersion });
+    H['upd.check'] = async () => {
+      if (!autoUp) return updater.check(uiVersion);
+      if (fullReady) return { ok: true, available: true, version: fullReady };
+      try { const r = await autoUp.checkForUpdates(); const v = r && r.updateInfo && r.updateInfo.version; return { ok: true, available: !!(r && r.isUpdateAvailable), version: v || app.getVersion() }; } catch (e) { return { ok: false, error: String(e.message || e).split('\n')[0] }; }
+    };
+    const prevApply = H['upd.apply'];
+    H['upd.apply'] = () => { if (autoUp && fullReady) { setImmediate(() => autoUp.quitAndInstall(true, true)); return { ok: true }; } return prevApply(); };
+    const autoCheck = () => (autoUp ? autoUp.checkForUpdates() : updater.check(uiVersion)).catch(() => {});
     setTimeout(autoCheck, 8000); setInterval(autoCheck, 30 * 60 * 1000);
     sensors.status().then(async (st) => { if (!st.pawnio) return; if (!st.lib) { const d = await sensors.ensureLib(emit0); if (!d || !d.ok) return; } sensors.start(); });
     app.on('before-quit', () => sensors.stop());

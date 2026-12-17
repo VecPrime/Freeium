@@ -54,6 +54,16 @@
       "deleteAppDataOnUninstall": false
     },
     "afterPack": "tools/afterPack.js",
-    "artifactName": "Freeium-Setup-${version}.exe"
+    "artifactName": "Freeium-Setup-${version}.exe",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "VecPrime",
+        "repo": "Freeium"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }
