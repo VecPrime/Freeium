@@ -1,0 +1,150 @@
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const path = require('path');
+const { execFile } = require('child_process');
+const native = require('./native/system');
+const store = require('./native/store');
+const engine = require('./native/engine');
+const { GEN, NOTE } = require('./native/gen');
+const fixes = require('./native/fixes');
+const restore = require('./native/restore');
+const apps = require('./native/apps');
+const games = require('./native/games');
+const misc = require('./native/misc');
+const sensors = require('./native/sensors');
+const speed = require('./native/speedtest');
+const opt = require('./native/opt');
+const { ps, q } = require('./native/ps');
+const details = require('./native/sysdetails');
+const gamecfg = require('./native/gamecfg');
+const more = require('./native/more');
+const nvdriver = require('./native/nvdriver');
+const boost = require('./native/boost');
+const nvpi = require('./native/nvpi');
+const biosscan = require('./native/biosscan');
+const updater = require('./native/updater');
+const fs = require('fs');
+const os = require('os');
+
+let win;
+let uiVersion = '1.0.0';
+const isWin = process.platform === 'win32';
+
+// Freeium changes system settings, so on Windows it needs administrator rights.
+// If we were started normally, ask Windows (UAC) to start us again elevated.
+async function ensureAdmin() {
+  if (!isWin || process.env.FREEIUM_NO_ELEVATE) return true;
+  if (await native.isAdmin()) return true;
+  const exe = process.execPath.replace(/'/g, "''");
+  const args = app.isPackaged ? '' : ` -ArgumentList '"${app.getAppPath().replace(/'/g, "''")}"'`;
+  execFile('powershell.exe', ['-NoProfile', '-Command', `Start-Process -FilePath '${exe}'${args} -Verb RunAs`], () => {});
+  return false;
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 1000, minHeight: 640,
+    frame: false, backgroundColor: '#050506', show: false, title: 'Freeium', icon: path.join(__dirname, 'assets', 'icon.ico'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const bundled = path.join(__dirname, 'app', 'freeium.html');
+  let ver = '1.0.0'; try { ver = (fs.readFileSync(bundled, 'utf8').match(/name="freeium-ui" content="([\d.]+)"/) || [])[1] || ver; } catch (e) {}
+  uiVersion = ver;
+  let pg = { file: bundled, version: ver }; try { pg = updater.page(bundled, ver); } catch (e) {}
+  win.loadFile(pg.file);
+  win.once('ready-to-show', () => win.show());
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
+}
+
+app.setName('Freeium');
+if (process.platform === 'win32') app.setAppUserModelId('app.freeium.desktop');
+const lock = app.requestSingleInstanceLock();
+if (!lock) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.whenReady().then(async () => {
+    if (!(await ensureAdmin())) { app.quit(); return; }
+    ipcMain.handle('win:min', () => win && win.minimize());
+    ipcMain.handle('win:max', () => win && (win.isMaximized() ? win.unmaximize() : win.maximize()));
+    ipcMain.handle('win:close', () => win && win.close());
+    ipcMain.handle('sys:info', () => native.info(app.getVersion()));
+    ipcMain.handle('net:adapters', () => native.adapters());
+    ipcMain.handle('net:dnsQuery', (_e, ip) => native.dnsQuery(String(ip)));
+    ipcMain.handle('net:setDns', (_e, ips) => native.setDns(ips));
+    ipcMain.handle('net:flushDns', () => native.flushDns());
+    ipcMain.handle('net:tweak', (_e, id, on) => native.tweak(String(id), !!on));
+    store.init(app.getPath('userData')); sensors.init(app.getPath('userData'));
+    const emit0 = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, data); };
+    gamecfg.init(app.getPath('userData'));
+    boost.init(app.getPath('userData'));
+    nvpi.init(app.getPath('userData'), __dirname);
+    updater.init(app.getPath('userData'), app.getVersion(), path.join(__dirname, 'app'), emit0);
+    const emit = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, data); };
+    const confirm = async (msg) => (await dialog.showMessageBox(win, { type: 'warning', buttons: ['Continue', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Freeium', message: msg })).response === 0;
+    const DEF = [engine.cmd('Set-MpPreference -DisableRealtimeMonitoring $true', 'Set-MpPreference -DisableRealtimeMonitoring $false', '(Get-MpPreference).DisableRealtimeMonitoring')];
+    const H = {
+      'more.detect': async () => { const d = await engine.detectAll(more.DEFS); if (!d.ok) return d; const na = {}; for (const id of Object.keys(more.DEFS)) { const ops = more.DEFS[id]; if (ops.every((o) => o.t === 'svc')) { const r = await engine.read(ops); if (r.ok && ops.every((o, i) => !(r.cur[i] && r.cur[i].e))) na[id] = 1; } } return { ok: true, state: d.state, na }; },
+      'more.set': (id, on) => more.DEFS[id] ? engine.apply('more:' + id, more.DEFS[id], on, {}) : { ok: false, error: 'Unknown tweak' },
+      'gen.detect': () => engine.detectAll(GEN),
+      'gen.set': (name, on, o) => GEN[name] ? engine.apply('gen:' + name, GEN[name], on, Object.assign({ ramKB: Math.round(os.totalmem() / 1024) }, o || {})).then((r) => Object.assign(r, { note: on ? NOTE[name] || '' : '' })) : { ok: false, error: 'Unknown tweak' },
+      'fix.run': (name) => fixes.run(name, emit),
+      'rp.list': () => restore.list(),
+      'rp.create': (name, meta) => restore.create(name, meta),
+      'rp.restore': async (seq, name) => (await confirm('Restore Windows to "' + name + '"? Your PC will restart and apps installed since then may be removed.')) ? restore.restore(seq) : { ok: false, error: 'cancelled', cancelled: true },
+      'rp.remove': (seq) => restore.remove(seq),
+      'app.installed': () => apps.installed(),
+      'app.outdated': () => apps.outdated(),
+      'app.install': (names) => apps.install(names, emit),
+      'app.uninstall': (names) => apps.uninstall(names, emit),
+      'app.upgradeAll': () => apps.upgradeAll(emit),
+      'game.scan': () => games.scan(),
+      'game.launch': (name, exe) => { if (exe) return ps('Start-Process ' + q(exe)); const r = games.RULES[name]; if (r && r.steam) { shell.openExternal('steam://rungameid/' + r.steam); return { ok: true }; } return { ok: false, error: 'Open it from its launcher once, then rescan.' }; },
+      'opt.state': () => opt.state(),
+      'opt.set': (name, on) => opt.set(name, on),
+      'def.state': () => engine.detectAll({ def: DEF }),
+      'def.set': (on) => engine.apply('def', DEF, on),
+      'game.apply': (name, exe, on, o) => games.apply(name, exe, on, o),
+      'deb.scan': () => misc.debScan(),
+      'deb.remove': async (items) => (await confirm('Uninstall ' + items.length + ' item' + (items.length > 1 ? 's' : '') + '? This cannot be undone.')) ? misc.debRemove(items) : { ok: false, cancelled: true, error: 'cancelled' },
+      'svc.set': (id, names, on) => misc.serviceSet(id, names, on),
+      'svc.state': (defs) => misc.serviceState(defs),
+      'res.shortcut': async (name) => { if (name === 'Go to BIOS' && !(await confirm('Restart this PC into BIOS/UEFI setup in 5 seconds? Save your work first.'))) return { ok: false, cancelled: true, error: 'cancelled' }; return misc.shortcut(name); },
+      'res.link': (name) => { const u = misc.LINKS[name]; if (!u) return { ok: false, error: 'No link' }; shell.openExternal(u); return { ok: true }; },
+      'res.auto': (i) => misc.automation(i, emit).then((r) => { if (r && r.open) shell.openExternal(r.open); return r; }),
+      'sys.cleanup': () => misc.cleanup(emit),
+      'sys.info': () => misc.shortcut('Open System Information'),
+      'game.cfgInfo': (name, keys) => gamecfg.info(String(name), Array.isArray(keys) ? keys.map(String) : []),
+      'game.cfgApply': (name, ops, lock) => gamecfg.apply(String(name), Array.isArray(ops) ? ops : [], !!lock),
+      'game.cfgReset': (name) => gamecfg.reset(String(name)),
+      'game.clearCache': () => gamecfg.clearCache(),
+      'bios.scan': () => biosscan.scan(),
+      'nvpi.state': () => nvpi.state(),
+      'nvpi.apply': () => nvpi.apply(),
+      'nvpi.revert': () => nvpi.revert(),
+      'boost.state': () => boost.state(),
+      'boost.start': () => boost.start(),
+      'boost.stop': () => boost.stop(),
+      'drv.info': (studio) => nvdriver.info(!!studio),
+      'drv.install': (o) => nvdriver.install(o || {}, emit),
+      'drv.pick': async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose an NVIDIA driver installer', filters: [{ name: 'Installer', extensions: ['exe'] }], properties: ['openFile'] }); return r.canceled ? { ok: false, cancelled: true } : { ok: true, file: r.filePaths[0] }; },
+      'sys.details': () => details.details(app.getVersion()),
+      'upd.state': () => Object.assign(updater.state(), { ui: updater.state().ui || uiVersion, bundled: uiVersion }),
+      'upd.check': () => updater.check(uiVersion),
+      'upd.apply': () => { const bundled = path.join(__dirname, 'app', 'freeium.html'); const pg = updater.page(bundled, uiVersion); win.loadFile(pg.file); return { ok: true }; },
+      'sys.stats': () => sensors.stats(),
+      'sys.disk': () => sensors.disk(),
+      'sys.gpu': () => misc.gpuInfo(),
+      'pri.get': async () => { const r = await require('./native/ps').ps("(Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl' -Name Win32PrioritySeparation).Win32PrioritySeparation"); const n = parseInt(String(r.out || '').trim(), 10); return r.ok && !isNaN(n) ? { ok: true, value: n } : { ok: false, error: r.error || 'unreadable' }; },
+      'pio.status': () => sensors.status(),
+      'pio.install': () => sensors.install(emit),
+      'net.speed': () => speed.run(emit)
+    };
+    ipcMain.handle('call', async (_e, name, ...args) => { const f = H[name]; if (!f) return { ok: false, error: 'Unknown action ' + name }; try { return await f(...args); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; } });
+    const autoCheck = () => updater.check(uiVersion).catch(() => {});
+    setTimeout(autoCheck, 8000); setInterval(autoCheck, 30 * 60 * 1000);
+    sensors.status().then(async (st) => { if (!st.pawnio) return; if (!st.lib) { const d = await sensors.ensureLib(emit0); if (!d || !d.ok) return; } sensors.start(); });
+    app.on('before-quit', () => sensors.stop());
+    createWindow();
+  });
+  app.on('window-all-closed', () => app.quit());
+}
