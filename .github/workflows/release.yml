@@ -18,6 +18,8 @@ jobs:
       - run: npm install
       - name: Build installer
         run: npx electron-builder --win nsis --x64 --publish never
+      - name: Live-update files (for apps on older installers)
+        run: node tools/make-release.js ${{ github.repository }} ${{ github.ref_name }}
       - name: Checksums
         shell: bash
         run: |
@@ -33,3 +35,5 @@ jobs:
             dist/Freeium-Setup-*.exe.blockmap
             dist/latest.yml
             dist/SHA256SUMS.txt
+            release/update.json
+            release/freeium.html
