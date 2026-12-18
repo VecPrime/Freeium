@@ -56,6 +56,16 @@ async function run(version) {
   else { add('  checked ' + Object.keys(scripts).length + ' scripts (' + Object.keys(deps.fixes.FIXES).length + ' fixes, ' + nT + ' tweak scripts)'); pr.bad.forEach((b) => bad(b.n + ' line ' + b.l + ': ' + b.m)); if (!pr.bad.length) add('  all scripts parse correctly'); }
 
   add('');
+  add('== Cleanup safety (nothing is deleted) ==');
+  try {
+    const paths = []; deps.misc.CLEAN.forEach((c) => { if (c[1]) c[1].forEach((d) => paths.push('(' + d + ')')); });
+    const rr = json(await ps("$l=@(" + paths.join(',') + ")|ForEach-Object{[string]$_};$bad=@($l|Where-Object{$t=$_.TrimEnd('\\\\');$_.Length -lt 20 -or $t -ieq $env:LOCALAPPDATA -or $t -ieq $env:USERPROFILE -or $t -ieq $env:APPDATA});ConvertTo-Json -InputObject @{n=$l.Count;bad=@($bad)} -Compress", { timeout: 60000 }), null);
+    if (!rr) bad('could not evaluate the cleanup folders');
+    else if (rr.bad && rr.bad.length) bad('cleanup would touch protected folders: ' + rr.bad.join(', '));
+    else add('  ' + rr.n + ' cleanup folders resolve to safe locations');
+  } catch (e) { bad('cleanup check: ' + e.message); }
+
+  add('');
   add('== Tweak detection (read only) ==');
   for (const [label, defs] of [['General tweaks', groups.gen], ['More tweaks', groups.more], ['Defender', { def: deps.DEF }]]) {
     const s = Date.now(), d = await lim(deps.engine.detectAll(defs), 150000), ids = Object.keys(defs);

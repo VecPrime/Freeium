@@ -150,11 +150,12 @@ async function cleanup(emit) {
     if (!dirs) {
       script = `$b=0;try{$sh=New-Object -ComObject Shell.Application;$rb=$sh.NameSpace(10);foreach($x in $rb.Items()){$b+=[int64]$x.Size}}catch{};try{Clear-RecycleBin -Force -ErrorAction SilentlyContinue}catch{};Write-Output ('FREED:'+$b)`;
     } else {
-      const paths = dirs.join(',');
+      // Each path is wrapped in parentheses: in PowerShell the comma binds tighter than +, so an unwrapped list turns into the wrong folders.
+      const paths = dirs.map((d) => '(' + d + ')').join(',');
       const stop = svc ? `Stop-Service ${svc} -Force -ErrorAction SilentlyContinue;` : '';
       const start = svc ? `Start-Service ${svc} -ErrorAction SilentlyContinue;` : '';
       const filter = filt ? `$f='${filt}'.Split(',');` : `$f=$null;`;
-      script = `${stop}$freed=0;foreach($d in @(${paths})){if(-not(Test-Path $d)){continue};${filter}$items=if($f){Get-ChildItem $d -Force -File -Include $f -ErrorAction SilentlyContinue}else{Get-ChildItem $d -Force -ErrorAction SilentlyContinue};foreach($it in $items){$sz=0;if($it.PSIsContainer){$sz=(Get-ChildItem $it.FullName -Recurse -Force -File -ErrorAction SilentlyContinue|Measure-Object Length -Sum).Sum}else{$sz=$it.Length};Remove-Item $it.FullName -Recurse -Force -ErrorAction SilentlyContinue;if(-not(Test-Path $it.FullName)){$freed+=[int64]$sz}}};${start}Write-Output ('FREED:'+$freed)`;
+      script = `${stop}$freed=0;foreach($d in @(${paths})){$d=[string]$d;$t=$d.TrimEnd('\\');if($d.Length -lt 20 -or -not [IO.Path]::IsPathRooted($d) -or $t -ieq $env:LOCALAPPDATA -or $t -ieq $env:USERPROFILE -or $t -ieq $env:APPDATA -or $t -ieq $env:SystemDrive){continue};if(-not(Test-Path $d)){continue};${filter}$items=if($f){Get-ChildItem $d -Force -File -Include $f -ErrorAction SilentlyContinue}else{Get-ChildItem $d -Force -ErrorAction SilentlyContinue};foreach($it in $items){$sz=0;if($it.PSIsContainer){$sz=(Get-ChildItem $it.FullName -Recurse -Force -File -ErrorAction SilentlyContinue|Measure-Object Length -Sum).Sum}else{$sz=$it.Length};Remove-Item $it.FullName -Recurse -Force -ErrorAction SilentlyContinue;if(-not(Test-Path $it.FullName)){$freed+=[int64]$sz}}};${start}Write-Output ('FREED:'+$freed)`;
     }
     const r = await ps(script, { timeout: 300000, eap: 'Continue' });
     const f = r.ok ? +((r.out.match(/FREED:(\d+)/) || [])[1] || 0) : 0;
@@ -228,4 +229,4 @@ async function debRemove(items) {
 // ---- Services (one id per item, uses the same backup/restore engine) ----
 async function serviceSet(id, names, on) { return engine.apply('svc:' + id, names.map((n) => svc(n)), !!on); }
 async function serviceState(defs) { const m = {}; Object.keys(defs).forEach((k) => { m[k] = defs[k].map((n) => svc(n)); }); return engine.detectAll(Object.fromEntries(Object.entries(m).map(([k, v]) => ['svc:' + k, v]))); }
-module.exports = { shortcut, LINKS, automation, cleanup, debScan, debRemove, serviceSet, serviceState, gpuInfo };
+module.exports = { CLEAN, shortcut, LINKS, automation, cleanup, debScan, debRemove, serviceSet, serviceState, gpuInfo };
