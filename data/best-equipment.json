@@ -1,0 +1,372 @@
+{
+ "asOf": "Dec 2026",
+ "note": "Edit this file on GitHub to refresh Best Equipment without a new release. Each row is [tier, name, description, https link or empty].",
+ "folders": [
+  [
+   "CPU",
+   "cpu",
+   "AMD and Intel desktop chips for gaming",
+   [
+    [
+     "Best overall",
+     "AMD Ryzen 7 9800X3D",
+     "Top gaming CPU for most people. 3D V-Cache keeps FPS high in CPU-bound games like Fortnite, Valorant and CS2.",
+     "https://link.amazon/B02NgGTTL"
+    ],
+    [
+     "High end",
+     "AMD Ryzen 9 9950X3D",
+     "Same gaming speed class with more cores, for gaming plus heavy editing or streaming.",
+     "https://link.amazon/B0hI6FojN"
+    ],
+    [
+     "Intel pick",
+     "Intel Core Ultra 5 250K Plus",
+     "Best Intel value. Cheaper than the X3D chips and good all-round, but behind them in pure gaming.",
+     "https://link.amazon/B0iTsAu1p"
+    ],
+    [
+     "AM4 upgrade",
+     "AMD Ryzen 7 5800X3D",
+     "Big gaming jump without changing motherboard or RAM.",
+     "https://link.amazon/B08YVCgCj"
+    ]
+   ],
+   "PC Gamer, Mar 2026; Tom's Hardware builds, Nov 2026"
+  ],
+  [
+   "GPU",
+   "gpu",
+   "Graphics cards by target resolution",
+   [
+    [
+     "Best overall",
+     "NVIDIA GeForce RTX 5090",
+     "Fastest card there is. Street price is far above its $1,999 MSRP.",
+     ""
+    ],
+    [
+     "4K / 1440p",
+     "NVIDIA GeForce RTX 5070 Ti",
+     "Strong pick for 1440p high refresh or 4K.",
+     ""
+    ],
+    [
+     "Value",
+     "AMD Radeon RX 9070 XT",
+     "Best AMD value, strong raster for the money.",
+     ""
+    ],
+    [
+     "1440p",
+     "NVIDIA GeForce RTX 5070",
+     "Solid 1440p card. The RX 9070 is the AMD alternative.",
+     ""
+    ],
+    [
+     "1080p",
+     "NVIDIA GeForce RTX 5060",
+     "Good for 1080p and esports titles.",
+     ""
+    ],
+    [
+     "Cheapest",
+     "Intel Arc B570",
+     "Cheapest card worth buying.",
+     ""
+    ]
+   ],
+   "Tom's Hardware best GPUs, Oct 2026. Prices there were inconsistent."
+  ],
+  [
+   "RAM",
+   "ram",
+   "DDR5 memory kits",
+   [
+    [
+     "Sweet spot",
+     "32GB DDR5-6000 CL36",
+     "The standard pairing for AM5 and most Intel boards. Example: G.Skill Ripjaws S5.",
+     ""
+    ],
+    [
+     "High end",
+     "32GB DDR5-6400 CL32",
+     "Fast low-latency kit. Example: V-Color Manta XSky.",
+     ""
+    ],
+    [
+     "Budget",
+     "16GB DDR5-6000 CL36",
+     "Enough for most games today, but 32GB is safer.",
+     ""
+    ]
+   ],
+   "Tom's Hardware builds, Nov 2026. RAM prices are unusually high right now."
+  ],
+  [
+   "SSD",
+   "ssd",
+   "NVMe storage",
+   [
+    [
+     "Best overall",
+     "Samsung 990 Pro 4TB",
+     "Fast and consistent, with a strong reputation for reliability.",
+     ""
+    ],
+    [
+     "Value",
+     "Patriot Viper VP4300 Lite 2TB",
+     "Fast PCIe 4.0 drive at a lower price.",
+     ""
+    ],
+    [
+     "Budget",
+     "Patriot P400 1TB",
+     "Fine for a game drive on a tight budget.",
+     ""
+    ]
+   ],
+   "Tom's Hardware builds, Nov 2026"
+  ],
+  [
+   "Motherboard",
+   "mb",
+   "Boards for the picks above",
+   [
+    [
+     "High end",
+     "Asus ROG Strix X870E-E Gaming WiFi",
+     "Top AM5 board for 9950X3D class builds.",
+     ""
+    ],
+    [
+     "Best value AM5",
+     "MSI MAG B850 Tomahawk MAX WiFi",
+     "Used in two of the builds. Strong power delivery for the price.",
+     ""
+    ],
+    [
+     "Budget AM5",
+     "Asus TUF Gaming B650E-E WiFi",
+     "Good for 7000-series chips.",
+     ""
+    ],
+    [
+     "Intel",
+     "ASRock B860 Rock WiFi 7",
+     "Budget board for Core Ultra 200S chips.",
+     ""
+    ]
+   ],
+   "Tom's Hardware builds, Nov 2026"
+  ],
+  [
+   "Power supply",
+   "psu",
+   "Reliable PSUs, sized for the build",
+   [
+    [
+     "High end",
+     "Superflower Leadex VII XP Pro 1000W",
+     "For an RTX 5080 or bigger build.",
+     ""
+    ],
+    [
+     "Mid range",
+     "Montech Century II 850W",
+     "Plenty for a 9800X3D plus RX 9070 XT.",
+     ""
+    ],
+    [
+     "Value",
+     "ASRock Steel Legend SL-750G 750W",
+     "Good for mid-range cards.",
+     ""
+    ],
+    [
+     "Budget",
+     "MSI MAG A650BN 650W",
+     "Entry level builds only.",
+     ""
+    ]
+   ],
+   "Tom's Hardware builds, Nov 2026"
+  ],
+  [
+   "Cooler",
+   "fan",
+   "CPU coolers",
+   [
+    [
+     "Best AIO",
+     "Cooler Master MasterLiquid PL360 Flux",
+     "360mm liquid cooler for high-end builds.",
+     ""
+    ],
+    [
+     "Value AIO",
+     "ID-COOLING FX360 INF",
+     "360mm liquid cooler at a low price.",
+     ""
+    ],
+    [
+     "Budget air",
+     "Jonsbo CR1400 EVO ARGB",
+     "Cheap air cooler for mid-range chips.",
+     ""
+    ]
+   ],
+   "Tom's Hardware builds, Nov 2026"
+  ],
+  [
+   "Monitor",
+   "mon",
+   "Panels for competitive and everyday play",
+   [
+    [
+     "Fastest",
+     "Sony Inzone M10S",
+     "27in 1440p WOLED at 480Hz.",
+     ""
+    ],
+    [
+     "Best 360Hz",
+     "MSI MPG 271QRX",
+     "27in 1440p QD-OLED at 360Hz.",
+     ""
+    ],
+    [
+     "4K",
+     "MSI MPG 321URX",
+     "32in 4K QD-OLED at 240Hz.",
+     ""
+    ],
+    [
+     "Dual mode",
+     "Alienware AW2725QF",
+     "4K 180Hz or 1080p 360Hz in one panel.",
+     ""
+    ],
+    [
+     "Value",
+     "Alienware AW2723DF",
+     "27in 1440p IPS at 280Hz.",
+     ""
+    ],
+    [
+     "Pro favourite",
+     "ZOWIE XL2566K",
+     "Most used by pro players in the ProSettings data.",
+     ""
+    ]
+   ],
+   "PC Gamer, Jan 2026; ProSettings"
+  ],
+  [
+   "Mouse",
+   "mse",
+   "What competitive players use",
+   [
+    [
+     "Most used",
+     "Logitech G Pro X Superlight 2",
+     "Used by 12% of surveyed pros.",
+     ""
+    ],
+    [
+     "Runner up",
+     "Razer Viper V4 Pro",
+     "Used by 10%.",
+     ""
+    ],
+    [
+     "Also top",
+     "Razer Viper V3 Pro",
+     "Used by 10%.",
+     ""
+    ]
+   ],
+   "ProSettings gear stats. Usage by pros, not a lab ranking."
+  ],
+  [
+   "Keyboard",
+   "kbd",
+   "Analog and standard esports boards",
+   [
+    [
+     "Most used",
+     "Wooting 80HE",
+     "Used by 17% of surveyed pros. Rapid trigger.",
+     ""
+    ],
+    [
+     "Runner up",
+     "Razer Huntsman V3 Pro TKL",
+     "Used by 14%.",
+     ""
+    ],
+    [
+     "Compact",
+     "Wooting 60HE",
+     "Used by 8-9%.",
+     ""
+    ]
+   ],
+   "ProSettings gear stats. Usage by pros, not a lab ranking."
+  ],
+  [
+   "Headset",
+   "hs",
+   "Headsets in pro use",
+   [
+    [
+     "Most used",
+     "Razer BlackShark V3 Pro",
+     "Used by 17% of surveyed pros.",
+     ""
+    ],
+    [
+     "Runner up",
+     "Razer BlackShark V2 Pro",
+     "Used by 12%.",
+     ""
+    ],
+    [
+     "Budget classic",
+     "HyperX Cloud II",
+     "Used by 11%.",
+     ""
+    ]
+   ],
+   "ProSettings gear stats. Usage by pros, not a lab ranking."
+  ],
+  [
+   "Mousepad",
+   "pad",
+   "Pads in pro use",
+   [
+    [
+     "Most used",
+     "Artisan Ninja FX Zero",
+     "Used by 11% of surveyed pros.",
+     ""
+    ],
+    [
+     "Budget",
+     "SteelSeries QcK Heavy",
+     "Used by 7%.",
+     ""
+    ],
+    [
+     "Also top",
+     "Pulsar eS Saturn Pro",
+     "Used by 4%.",
+     ""
+    ]
+   ],
+   "ProSettings gear stats. Usage by pros, not a lab ranking."
+  ]
+ ]
+}

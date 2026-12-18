@@ -22,6 +22,8 @@ const boost = require('./native/boost');
 const nvpi = require('./native/nvpi');
 const biosscan = require('./native/biosscan');
 const updater = require('./native/updater');
+const journal = require('./native/journal');
+const bench = require('./native/bench');
 const fs = require('fs');
 const os = require('os');
 
@@ -79,6 +81,7 @@ else {
     ipcMain.handle('net:flushDns', () => native.flushDns());
     ipcMain.handle('net:tweak', (_e, id, on) => native.tweak(String(id), !!on));
     store.init(app.getPath('userData')); sensors.init(app.getPath('userData'));
+    process.on('uncaughtException', (e) => { try { journal.err('crash', e && e.stack || e); } catch (x) {} });
     const emit0 = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, data); };
     gamecfg.init(app.getPath('userData'));
     boost.init(app.getPath('userData'));
@@ -145,9 +148,18 @@ else {
       'pri.get': async () => { const r = await require('./native/ps').ps("(Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl' -Name Win32PrioritySeparation).Win32PrioritySeparation"); const n = parseInt(String(r.out || '').trim(), 10); return r.ok && !isNaN(n) ? { ok: true, value: n } : { ok: false, error: r.error || 'unreadable' }; },
       'pio.status': () => sensors.status(),
       'pio.install': () => sensors.install(emit),
-      'net.speed': () => speed.run(emit)
+      'net.speed': () => speed.run(emit),
+      'log.list': () => journal.list(),
+      'reset.summary': () => journal.summary(),
+      'reset.all': async () => { const s = journal.summary(); if (!(await confirm('Undo every change Freeium made? This turns off ' + s.tweaks + ' tweak(s) and restores ' + s.games + ' game settings file(s). It does not undo driver installs, removed apps or Windows updates.'))) return { ok: false, cancelled: true, error: 'cancelled' }; return journal.resetAll(emit); },
+      'bench.state': () => bench.state(),
+      'bench.run': (asBase) => bench.runAndStore(!!asBase),
+      'diag.text': () => ({ ok: true, text: journal.diag(app.getVersion(), uiVersion) }),
+      'diag.report': () => { const body = journal.diag(app.getVersion(), uiVersion); const u = 'https://github.com/VecPrime/Freeium/issues/new?title=' + encodeURIComponent('Problem report') + '&body=' + encodeURIComponent('What happened:\n\n\n---\n' + body).slice(0, 6000); shell.openExternal(u); return { ok: true }; },
+      'rel.list': () => journal.releases()
     };
-    ipcMain.handle('call', async (_e, name, ...args) => { const f = H[name]; if (!f) return { ok: false, error: 'Unknown action ' + name }; try { return await f(...args); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; } });
+    journal.init({ GEN, more, DEF, engine, gamecfg });
+    ipcMain.handle('call', async (_e, name, ...args) => { const f = H[name]; if (!f) return { ok: false, error: 'Unknown action ' + name }; try { const r = await f(...args); journal.record(name, args, r); return r; } catch (e) { const er = String(e && e.message || e).slice(0, 200); journal.err(name, er); return { ok: false, error: er }; } });
     // Full-app updates (installer builds): electron-updater reads the latest GitHub release, downloads it quietly, then asks to restart.
     let autoUp = null, fullReady = null;
     if (app.isPackaged) {
