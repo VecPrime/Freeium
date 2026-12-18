@@ -33,7 +33,8 @@ function running(exe) {
   if (Array.isArray(exe)) return Promise.all(exe.map(running)).then((a) => a.some(Boolean));
   return new Promise((res) => {
     if (process.platform !== 'win32') return res(false);
-    execFile('tasklist', ['/FI', 'IMAGENAME eq ' + exe, '/NH'], { windowsHide: true, timeout: 8000 }, (e, so) => res(!e && String(so).toLowerCase().indexOf(exe.toLowerCase()) >= 0));
+    // tasklist cuts long image names to 25 characters, so match on the CSV row existing instead of on the name.
+    execFile('tasklist', ['/FI', 'IMAGENAME eq ' + exe, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 8000 }, (e, so) => res(!e && /^"/m.test(String(so))));
   });
 }
 const esc = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

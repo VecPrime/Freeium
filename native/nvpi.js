@@ -40,8 +40,10 @@ async function apply(emit) {
     const exe = await ensureTool(emit);
     emit && emit({ msg: 'Importing profile…' });
     const tmp = path.join(dir, 'freeium-gpu.nip'); fs.copyFileSync(nip, tmp);
-    const r = await ps('$p=Start-Process -FilePath ' + q(exe) + ' -ArgumentList @("-silentImport",' + q(tmp) + ') -Wait -PassThru -WindowStyle Hidden;$p.ExitCode', { timeout: 90000 });
+    const r = await ps('$p=Start-Process -FilePath ' + q(exe) + ' -ArgumentList (\'-silentImport "\'+' + q(tmp) + '+\'"\') -Wait -PassThru -WindowStyle Hidden;Write-Output (\'CODE:\'+$p.ExitCode)', { timeout: 90000 });
     if (!r.ok) return { ok: false, error: r.error || 'Import failed' };
+    const code = +((String(r.out).match(/CODE:(-?\d+)/) || [])[1]);
+    if (code) return { ok: false, error: 'NVIDIA Profile Inspector exited with code ' + code };
     fs.writeFileSync(flag, JSON.stringify({ applied: true, at: Date.now() }));
     return { ok: true, applied: true };
   } catch (e) { return { ok: false, error: String(e.message || e) }; }

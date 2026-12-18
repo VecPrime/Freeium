@@ -39,8 +39,18 @@ function procs() {
     execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 10000 }, (e, so) => resolve({ n: e ? 0 : String(so).split(/\r?\n/).filter(Boolean).length, ram: used }));
   });
 }
+// The CPU, memory and disk loops block for several seconds, so they run in a worker thread. Otherwise the whole window freezes.
+function inWorker() {
+  return new Promise((resolve) => {
+    let W; try { W = require('worker_threads').Worker; } catch (e) { return resolve(null); }
+    const code = "const {parentPort}=require('worker_threads');const os=require('os'),fs=require('fs'),path=require('path');const now=" + now.toString() + ";" + [cpu, mem, disk, jitter].map((f) => f.toString()).join(';') + ";(async()=>{const c=cpu(),m=mem(),d=disk(),j=await jitter();parentPort.postMessage({c,m,d,j})})().catch(()=>parentPort.postMessage(null))";
+    let done = false, tm = null; const fin = (v) => { if (!done) { done = true; clearTimeout(tm); resolve(v); } };
+    try { const w = new W(code, { eval: true }); w.on('message', (v) => { fin(v); w.terminate(); }); w.on('error', () => fin(null)); w.on('exit', () => fin(null)); tm = setTimeout(() => { fin(null); try { w.terminate(); } catch (e) {} }, 120000); } catch (e) { fin(null); }
+  });
+}
 async function run() {
-  const c = cpu(), m = mem(), d = disk(), j = await jitter(), p = await procs();
+  const w = await inWorker();
+  const c = w ? w.c : cpu(), m = w ? w.m : mem(), d = w ? w.d : disk(), j = w ? w.j : await jitter(), p = await procs();
   return { t: Date.now(), cpu: c.v, mem: m.v, dw: d.w, dr: d.r, jit: j.avg, jp99: j.p99, procs: p.n, ram: p.ram, tweaks: Object.keys(store.sect('on')).filter((k) => store.sect('on')[k]).length };
 }
 function state() { const b = store.sect('bench'); return { ok: true, base: b.base || null, last: b.last || null }; }
