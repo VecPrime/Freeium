@@ -39,15 +39,34 @@ function plan(name) {
   const target = known(p.ids), cur = current();
   return { target, on: target.filter((i) => cur.indexOf(i) < 0), off: cur.filter((i) => target.indexOf(i) < 0) };
 }
-async function apply(name, emit) {
+function planView(name) {
   const pl = plan(name); if (!pl) return { ok: false, error: 'Profile not found' };
-  const todo = pl.off.map((i) => [i, false]).concat(pl.on.map((i) => [i, true])), failed = []; let done = 0;
+  return { ok: true, on: pl.on.map((id) => ({ id, label: label(id) })), off: pl.off.map((id) => ({ id, label: label(id) })) };
+}
+async function apply(name, emit, only) {
+  const pl = plan(name); if (!pl) return { ok: false, error: 'Profile not found' };
+  const allow = Array.isArray(only) ? new Set(only.map(String)) : null;
+  const todo = pl.off.filter((i) => !allow || allow.has(i)).map((i) => [i, false]).concat(pl.on.filter((i) => !allow || allow.has(i)).map((i) => [i, true])), failed = []; let done = 0;
   for (const [id, on] of todo) {
     const x = opsFor(id); let r;
     try { r = await deps.engine.apply(id, x.ops, on, x.o); } catch (e) { r = { ok: false, error: String(e.message || e) }; }
     if (r.ok) done++; else failed.push({ id: label(id), error: r.error || '' });
     if (emit) emit('prof:line', { n: done + failed.length, total: todo.length });
   }
-  return { ok: true, on: pl.on.length, off: pl.off.length, done, failed };
+  return { ok: true, on: todo.filter((t) => t[1]).length, off: todo.filter((t) => !t[1]).length, done, failed };
 }
-module.exports = { init, list, save, remove, plan, apply, label };
+// Import: only tweak ids this build knows are kept. Returns { ok, name, count }.
+function importData(text) {
+  let j; try { j = JSON.parse(text); } catch (e) { return { ok: false, error: 'That file is not a Freeium profile' }; }
+  if (!j || j.freeium !== 'profile' || !Array.isArray(j.ids)) return { ok: false, error: 'That file is not a Freeium profile' };
+  const ids = known(j.ids.filter((x) => typeof x === 'string').slice(0, 300));
+  if (!ids.length) return { ok: false, error: 'None of the tweaks in this profile exist on this PC' };
+  let n = cleanName(j.name) || 'Imported profile';
+  if (STARTERS.some((p) => p.name.toLowerCase() === n.toLowerCase())) n += ' (imported)';
+  const a = saved(), i = a.findIndex((p) => p.name.toLowerCase() === n.toLowerCase());
+  const p = { name: n, ids, t: Date.now() }; if (i >= 0) a[i] = p; else a.push(p);
+  if (a.length > 30) a.shift();
+  store.save(); return { ok: true, name: n, count: ids.length, skipped: j.ids.length - ids.length };
+}
+function exportData(name) { const p = find(name); if (!p) return null; return JSON.stringify({ freeium: 'profile', version: 1, name: p.name, ids: known(p.ids) }, null, 1); }
+module.exports = { init, list, save, remove, plan, planView, apply, label, importData, exportData };
