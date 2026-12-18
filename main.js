@@ -24,6 +24,7 @@ const biosscan = require('./native/biosscan');
 const updater = require('./native/updater');
 const journal = require('./native/journal');
 const bench = require('./native/bench');
+const profiles = require('./native/profiles');
 const fs = require('fs');
 const os = require('os');
 
@@ -156,9 +157,13 @@ else {
       'bench.run': (asBase) => bench.runAndStore(!!asBase),
       'diag.text': () => ({ ok: true, text: journal.diag(app.getVersion(), uiVersion) }),
       'diag.report': () => { const body = journal.diag(app.getVersion(), uiVersion); const u = 'https://github.com/VecPrime/Freeium/issues/new?title=' + encodeURIComponent('Problem report') + '&body=' + encodeURIComponent('What happened:\n\n\n---\n' + body).slice(0, 6000); shell.openExternal(u); return { ok: true }; },
-      'rel.list': () => journal.releases()
+      'rel.list': () => journal.releases(),
+      'prof.list': () => profiles.list(),
+      'prof.save': (n) => profiles.save(n),
+      'prof.delete': (n) => profiles.remove(String(n)),
+      'prof.apply': async (n) => { const pl = profiles.plan(String(n)); if (!pl) return { ok: false, error: 'Profile not found' }; if (!pl.on.length && !pl.off.length) return { ok: true, on: 0, off: 0, done: 0, failed: [] }; if (!(await confirm('Apply the profile "' + n + '"? This turns on ' + pl.on.length + ' tweak(s) and turns off ' + pl.off.length + ' that are on now. Consider making a restore point first.'))) return { ok: false, cancelled: true, error: 'cancelled' }; const r = await profiles.apply(String(n), emit); journal.add('prof.apply', 'Applied profile: ' + n + ' (' + r.done + ' change' + (r.done == 1 ? '' : 's') + ')', !r.failed.length); return r; }
     };
-    journal.init({ GEN, more, DEF, engine, gamecfg });
+    journal.init({ GEN, more, DEF, engine, gamecfg }); profiles.init({ GEN, more, DEF, engine });
     ipcMain.handle('call', async (_e, name, ...args) => { const f = H[name]; if (!f) return { ok: false, error: 'Unknown action ' + name }; try { const r = await f(...args); journal.record(name, args, r); return r; } catch (e) { const er = String(e && e.message || e).slice(0, 200); journal.err(name, er); return { ok: false, error: er }; } });
     // Full-app updates (installer builds): electron-updater reads the latest GitHub release, downloads it quietly, then asks to restart.
     let autoUp = null, fullReady = null;
