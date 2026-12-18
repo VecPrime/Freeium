@@ -43,7 +43,7 @@ async function ensureAdmin() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 1000, minHeight: 640,
-    frame: false, backgroundColor: '#050506', show: false, title: 'Freeium', icon: path.join(__dirname, 'assets', 'icon.ico'),
+    frame: false, backgroundColor: '#050506', show: false, paintWhenInitiallyHidden: true, title: 'Freeium', icon: path.join(__dirname, 'assets', 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   const bundled = path.join(__dirname, 'app', 'freeium.html');
@@ -51,7 +51,11 @@ function createWindow() {
   uiVersion = ver;
   let pg = { file: bundled, version: ver }; try { pg = updater.page(bundled, ver); } catch (e) {}
   win.loadFile(pg.file);
-  win.once('ready-to-show', () => win.show());
+  // Stay hidden until the dark loading screen has really painted, so no white frame is ever shown.
+  let shown = false; const showOnce = () => { if (shown || !win || win.isDestroyed()) return; shown = true; win.show(); };
+  win.once('ready-to-show', () => setTimeout(showOnce, 60));
+  win.webContents.once('did-finish-load', () => setTimeout(showOnce, 250));
+  setTimeout(showOnce, 4000);
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
 }
