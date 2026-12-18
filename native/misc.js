@@ -61,6 +61,69 @@ async function automation(i, emit) {
     }
     return bad ? { ok: true, msg: 'Scan finished with warnings. See CBS.log for details.' } : { ok: true, msg: 'No integrity problems found or all were repaired' };
   }
+  // ---- more automations (3 and up) ----
+  const run = async (label, script, show) => {
+    say(label + '...');
+    const r = await stream(script, (l) => { if (show && show.test(l)) say(label + ': ' + l.slice(0, 70)); });
+    return r;
+  };
+  if (i === 3) {
+    let bad = 0;
+    for (const [t, c] of [['Flushing DNS', 'ipconfig /flushdns'], ['Renewing your IP address', 'ipconfig /release | Out-Null; ipconfig /renew'], ['Clearing the ARP cache', 'netsh interface ip delete arpcache'], ['Clearing the NetBIOS cache', 'nbtstat -R | Out-Null; nbtstat -RR'], ['Resetting Winsock', 'netsh winsock reset'], ['Resetting TCP/IP', 'netsh int ip reset']]) {
+      const r = await run(t, c); if (!r.ok) bad++;
+    }
+    return { ok: true, msg: bad ? 'Network reset finished with some warnings. Restart your PC to complete it.' : 'Network reset done. Restart your PC to finish.' };
+  }
+  if (i === 4) {
+    say('Stopping update services...');
+    const r = await stream(`$ErrorActionPreference='Continue';$sv='wuauserv','bits','cryptsvc','msiserver';foreach($s in $sv){Stop-Service $s -Force -ErrorAction SilentlyContinue};$t=Get-Date -Format yyyyMMddHHmmss;foreach($p in @("$env:SystemRoot\\SoftwareDistribution","$env:SystemRoot\\System32\\catroot2")){if(Test-Path $p){Rename-Item $p ($p+'.fz'+$t) -ErrorAction SilentlyContinue}};foreach($s in $sv){Start-Service $s -ErrorAction SilentlyContinue};Write-Output 'Services restarted'`, (l) => say(l.slice(0, 70)));
+    return r.ok ? { ok: true, msg: 'Update components reset. Check for updates in Windows Update.' } : { ok: false, error: r.error || 'Could not reset the update components' };
+  }
+  if (i === 5) {
+    let bad = 0;
+    const steps = [['Resetting the Store cache', 'Start-Process wsreset.exe -WindowStyle Hidden -Wait'], ['Re-registering the Microsoft Store', `Get-AppxPackage -AllUsers Microsoft.WindowsStore | ForEach-Object{Add-AppxPackage -DisableDevelopmentMode -Register ($_.InstallLocation+'\\AppXManifest.xml')}`], ['Re-registering App Installer', `Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | ForEach-Object{Add-AppxPackage -DisableDevelopmentMode -Register ($_.InstallLocation+'\\AppXManifest.xml')}`]];
+    for (const [t, c] of steps) { const r = await run(t, c); if (!r.ok) bad++; }
+    return { ok: true, msg: bad ? 'Store repair finished with warnings' : 'Store and apps repaired' };
+  }
+  if (i === 6) {
+    say('Rebuilding icon and thumbnail caches...');
+    const r1 = await stream(`Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue;Start-Sleep 1;$d="$env:LOCALAPPDATA\\Microsoft\\Windows\\Explorer";Get-ChildItem $d -Force -ErrorAction SilentlyContinue | Where-Object{$_.Name -match '^(iconcache|thumbcache)'} | Remove-Item -Force -ErrorAction SilentlyContinue;Remove-Item "$env:LOCALAPPDATA\\IconCache.db" -Force -ErrorAction SilentlyContinue;Start-Process explorer.exe`, () => {});
+    say('Rebuilding the font cache...');
+    const r2 = await stream(`Stop-Service FontCache -Force -ErrorAction SilentlyContinue;Remove-Item "$env:SystemRoot\\ServiceProfiles\\LocalService\\AppData\\Local\\FontCache\\*" -Force -Recurse -ErrorAction SilentlyContinue;Remove-Item "$env:SystemRoot\\System32\\FNTCACHE.DAT" -Force -ErrorAction SilentlyContinue;Start-Service FontCache -ErrorAction SilentlyContinue`, () => {});
+    return { ok: true, msg: r1.ok && r2.ok ? 'Caches rebuilt. Icons may take a moment to reappear.' : 'Caches rebuilt with some warnings' };
+  }
+  if (i === 7) {
+    const v = await ps("@(Get-Volume | Where-Object{$_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.FileSystem -eq 'NTFS'} | ForEach-Object{[string]$_.DriveLetter}) -join ','");
+    const L = (v.ok ? String(v.out || '').trim() : '').split(',').filter(Boolean);
+    if (!L.length) return { ok: false, error: 'No fixed NTFS drives were found' };
+    for (const d of L) await run('Optimizing ' + d + ':', `defrag ${d}: /O | ForEach-Object{ ($_ -replace [char]0,'').Trim() } | Where-Object{ $_ }`, /optimiz|trim|defrag|complete/i);
+    return { ok: true, msg: 'Optimized ' + L.length + ' drive' + (L.length > 1 ? 's' : '') + ': ' + L.map((x) => x + ':').join(' ') };
+  }
+  if (i === 8) {
+    const r = await stream(`$tot=0;foreach($d in @("$env:LOCALAPPDATA\\D3DSCache","$env:LOCALAPPDATA\\NVIDIA\\DXCache","$env:LOCALAPPDATA\\NVIDIA\\GLCache","$env:LOCALAPPDATA\\AMD\\DxCache","$env:LOCALAPPDATA\\AMD\\GLCache","$env:ProgramData\\NVIDIA Corporation\\NV_Cache")){if(Test-Path $d){$b=(Get-ChildItem $d -Recurse -Force -File -ErrorAction SilentlyContinue|Measure-Object Length -Sum).Sum;Get-ChildItem $d -Force -ErrorAction SilentlyContinue|Remove-Item -Recurse -Force -ErrorAction SilentlyContinue;$tot+=[int64]$b;Write-Output ('Cleared '+(Split-Path $d -Leaf))}};Write-Output ('FREED:'+$tot)`, (l) => { if (!/^FREED/.test(l)) say(l); });
+    return { ok: true, msg: 'Shader caches cleared. Games will rebuild them on the next launch.' };
+  }
+  if (i === 9) {
+    await run('Restarting Windows Audio', 'Restart-Service Audiosrv -Force -ErrorAction SilentlyContinue; Restart-Service AudioEndpointBuilder -Force -ErrorAction SilentlyContinue');
+    await run('Clearing the print queue', `Stop-Service Spooler -Force -ErrorAction SilentlyContinue;Remove-Item "$env:SystemRoot\\System32\\spool\\PRINTERS\\*" -Force -ErrorAction SilentlyContinue`);
+    await run('Restarting the Print Spooler', 'Start-Service Spooler -ErrorAction SilentlyContinue');
+    return { ok: true, msg: 'Audio and print services restarted' };
+  }
+  if (i === 10) {
+    say('Checking for app updates...');
+    let n = 0;
+    const r = await stream('winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --include-unknown', (l) => { if (/\(\d+\/\d+\)|Successfully installed|Found/i.test(l)) { n++; say(l.slice(0, 70)); } });
+    return r.ok || n ? { ok: true, msg: 'App updates finished' } : { ok: false, error: r.error || 'WinGet is not available on this PC' };
+  }
+  if (i === 11) {
+    say('Updating virus definitions...');
+    await stream('Update-MpSignature -ErrorAction SilentlyContinue', () => {});
+    say('Running a quick scan...');
+    const r = await ps('Start-MpScan -ScanType QuickScan -ErrorAction Stop;$t=@(Get-MpThreatDetection -ErrorAction SilentlyContinue|Where-Object{$_.InitialDetectionTime -gt (Get-Date).AddMinutes(-30)}).Count;Write-Output ("T:"+$t)', { timeout: 3600000 });
+    if (!r.ok) return { ok: false, error: /not recognized|0x800106ba|disabled|service/i.test(r.error || '') ? 'Microsoft Defender is not active on this PC' : (r.error || 'Scan failed') };
+    const t = +((String(r.out).match(/T:(\d+)/) || [])[1] || 0);
+    return { ok: true, msg: t ? 'Scan finished. ' + t + ' threat' + (t > 1 ? 's' : '') + ' found. Open Windows Security to review.' : 'Scan finished. No threats found.' };
+  }
   return { ok: false, error: 'Unknown automation' };
 }
 

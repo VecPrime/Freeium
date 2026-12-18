@@ -36,4 +36,14 @@ $c=[FzSR]::SRRemoveRestorePoint(${n});Write-Output ('CODE:'+$c)`);
   delete store.sect('rp')[n]; store.save();
   return { ok: true };
 }
-module.exports = { list, create, restore, remove };
+async function status() {
+  const r = await ps(`$k='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\SystemRestore';$on=$null;try{$v=(Get-ItemProperty $k -ErrorAction Stop).RPSessionInterval;$on=($v -ne 0)}catch{};$pol=$null;try{$pol=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore' -ErrorAction Stop).DisableSR}catch{};$u=0;$m=0;try{$s=Get-CimInstance Win32_ShadowStorage -ErrorAction Stop|Select-Object -First 1;if($s){$u=[int64]$s.UsedSpace;$m=[int64]$s.MaxSpace}}catch{};ConvertTo-Json -Compress -InputObject ([pscustomobject]@{on=$on;pol=$pol;used=$u;max=$m})`);
+  if (!r.ok) return r;
+  const j = json(r, {}) || {};
+  return { ok: true, enabled: j.pol === 1 ? false : (j.on === null || j.on === undefined ? null : !!j.on), policy: j.pol === 1, used: j.used || 0, max: j.max || 0 };
+}
+async function enable() {
+  const r = await ps('Enable-ComputerRestore -Drive "$env:SystemDrive\\"');
+  return r.ok ? { ok: true } : { ok: false, error: /policy|group/i.test(r.error || '') ? 'A Windows policy blocks System Protection on this PC' : r.error };
+}
+module.exports = { list, create, restore, remove, status, enable };

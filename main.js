@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const native = require('./native/system');
@@ -46,6 +46,7 @@ function createWindow() {
     frame: false, backgroundColor: '#050506', show: false, paintWhenInitiallyHidden: true, title: 'Freeium', icon: path.join(__dirname, 'assets', 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
+  try { const ip = path.join(app.getPath('userData'), 'taskbar-icon.png'); if (fs.existsSync(ip)) win.setIcon(nativeImage.createFromPath(ip)); } catch (e) {}
   const bundled = path.join(__dirname, 'app', 'freeium.html');
   let ver = '1.0.0'; try { ver = (fs.readFileSync(bundled, 'utf8').match(/name="freeium-ui" content="([\d.]+)"/) || [])[1] || ver; } catch (e) {}
   uiVersion = ver;
@@ -94,6 +95,8 @@ else {
       'fix.run': (name) => fixes.run(name, emit),
       'rp.list': () => restore.list(),
       'rp.create': (name, meta) => restore.create(name, meta),
+      'rp.status': () => restore.status(),
+      'rp.enable': () => restore.enable(),
       'rp.restore': async (seq, name) => (await confirm('Restore Windows to "' + name + '"? Your PC will restart and apps installed since then may be removed.')) ? restore.restore(seq) : { ok: false, error: 'cancelled', cancelled: true },
       'rp.remove': (seq) => restore.remove(seq),
       'app.installed': () => apps.installed(),
@@ -122,6 +125,7 @@ else {
       'game.cfgReset': (name) => gamecfg.reset(String(name)),
       'game.clearCache': () => gamecfg.clearCache(),
       'bios.scan': () => biosscan.scan(),
+      'app.icon': (d) => { try { if (!/^data:image\/png;base64,/.test(String(d))) return { ok: false }; const img = nativeImage.createFromDataURL(d); if (img.isEmpty()) return { ok: false }; if (win && !win.isDestroyed()) win.setIcon(img); fs.writeFileSync(path.join(app.getPath('userData'), 'taskbar-icon.png'), img.toPNG()); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } },
       'nvpi.state': () => nvpi.state(),
       'nvpi.apply': () => nvpi.apply(),
       'nvpi.revert': () => nvpi.revert(),
