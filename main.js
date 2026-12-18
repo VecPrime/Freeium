@@ -23,6 +23,7 @@ const nvpi = require('./native/nvpi');
 const biosscan = require('./native/biosscan');
 const updater = require('./native/updater');
 const journal = require('./native/journal');
+const selfcheck = require('./native/selfcheck');
 const bench = require('./native/bench');
 const profiles = require('./native/profiles');
 const fs = require('fs');
@@ -155,6 +156,7 @@ else {
       'reset.all': async () => { const s = journal.summary(); if (!(await confirm('Undo every change Freeium made? This turns off ' + s.tweaks + ' tweak(s) and restores ' + s.games + ' game settings file(s). It does not undo driver installs, removed apps or Windows updates.'))) return { ok: false, cancelled: true, error: 'cancelled' }; return journal.resetAll(emit); },
       'bench.state': () => bench.state(),
       'bench.run': (asBase) => bench.runAndStore(!!asBase),
+      'selfcheck.run': () => selfcheck.run(app.getVersion()),
       'diag.text': () => ({ ok: true, text: journal.diag(app.getVersion(), uiVersion) }),
       'diag.report': () => { const body = journal.diag(app.getVersion(), uiVersion); const u = 'https://github.com/VecPrime/Freeium/issues/new?title=' + encodeURIComponent('Problem report') + '&body=' + encodeURIComponent('What happened:\n\n\n---\n' + body).slice(0, 6000); shell.openExternal(u); return { ok: true }; },
       'rel.list': () => journal.releases(),
@@ -167,7 +169,7 @@ else {
       'prof.import': async () => { const r = await dialog.showOpenDialog(win, { title: 'Import profile', filters: [{ name: 'Freeium profile', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true }; try { const st = fs.statSync(r.filePaths[0]); if (st.size > 200000) return { ok: false, error: 'That file is too large to be a profile' }; return profiles.importData(fs.readFileSync(r.filePaths[0], 'utf8')); } catch (e) { return { ok: false, error: String(e.message || e) }; } },
       'sys.restart': async () => { if (!(await confirm('Restart this PC in 15 seconds to finish applying changes? Save your work first.'))) return { ok: false, cancelled: true, error: 'cancelled' }; execFile('shutdown', ['/r', '/t', '15', '/c', 'Freeium: restarting to finish applying changes'], { windowsHide: true }, () => {}); return { ok: true }; },
     };
-    journal.init({ GEN, more, DEF, engine, gamecfg }); profiles.init({ GEN, more, DEF, engine });
+    journal.init({ GEN, more, DEF, engine, gamecfg }); profiles.init({ GEN, more, DEF, engine }); selfcheck.init({ GEN, more, DEF, engine, fixes, H, dir: app.getPath('userData') });
     ipcMain.handle('call', async (_e, name, ...args) => { const f = H[name]; if (!f) return { ok: false, error: 'Unknown action ' + name }; try { const r = await f(...args); journal.record(name, args, r); return r; } catch (e) { const er = String(e && e.message || e).slice(0, 200); journal.err(name, er); return { ok: false, error: er }; } });
     // Full-app updates (installer builds): electron-updater reads the latest GitHub release, downloads it quietly, then asks to restart.
     let autoUp = null, fullReady = null;

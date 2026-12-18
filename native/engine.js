@@ -104,4 +104,4 @@ async function detectAll(defs) {
   });
   return { ok: true, state: out };
 }
-module.exports = { reg, svc, task, cmd, apply, detectAll, read, stateOf };
+module.exports = { reg, svc, task, cmd, apply, detectAll, read, stateOf, applyScript };
