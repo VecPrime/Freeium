@@ -8,14 +8,16 @@ const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 function ps(script, opt = {}) {
   return new Promise((resolve) => {
     if (!isWin) return resolve({ ok: false, error: 'Windows only' });
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc(script, opt.eap)],
+    const e64 = enc(script, opt.eap);
+    if (e64.length > 30000) return resolve({ ok: false, error: 'Script too long for one command (' + e64.length + ' characters)' });
+    try { execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', e64],
       { windowsHide: true, timeout: opt.timeout || 60000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) {
           const msg = String(stderr || '').trim().split(/\r?\n/).filter(Boolean)[0] || err.message || 'failed';
           return resolve({ ok: false, error: msg.slice(0, 300), out: String(stdout || '') });
         }
         resolve({ ok: true, out: String(stdout || '') });
-      });
+      }); } catch (e) { resolve({ ok: false, error: String(e.message || e).slice(0, 200) }); }
   });
 }
 
@@ -23,7 +25,9 @@ function ps(script, opt = {}) {
 function stream(script, onLine, opt = {}) {
   return new Promise((resolve) => {
     if (!isWin) return resolve({ ok: false, error: 'Windows only', code: -1 });
-    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc(script, opt.eap || 'Continue')], { windowsHide: true });
+    const e64 = enc(script, opt.eap || 'Continue');
+    if (e64.length > 30000) return resolve({ ok: false, code: -1, error: 'Script too long for one command' });
+    let p; try { p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', e64], { windowsHide: true }); } catch (e) { return resolve({ ok: false, code: -1, error: String(e.message || e).slice(0, 200) }); }
     let buf = '', errTail = '';
     const feed = (d) => { buf += d.toString('utf8'); let i; while ((i = buf.search(/\r?\n|\r/)) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(buf[i] === '\r' && buf[i + 1] === '\n' ? i + 2 : i + 1); if (line && onLine) onLine(line); } };
     p.stdout.on('data', feed);

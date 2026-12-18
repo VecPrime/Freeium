@@ -30,6 +30,9 @@ function brief(r) {
 const READ_ONLY = ['sys.stats', 'sys.disk', 'sys.gpu', 'sys.details', 'rp.status', 'rp.list', 'opt.state', 'boost.state', 'bios.scan', 'pio.status', 'drv.info', 'game.scan', 'deb.scan', 'app.installed', 'upd.state', 'log.list'];
 
 async function run(version) {
+  try { return await run0(version); } catch (e) { return { ok: true, fails: 1, text: 'Self-check stopped: ' + scrub(e && e.stack || e).slice(0, 600) }; }
+}
+async function run0(version) {
   const L = [], t0 = Date.now();
   let fails = 0;
   const add = (s) => L.push(s);

@@ -12,9 +12,10 @@ const rpath = (o) => o.h + ':\\' + o.k;
 const keyOf = (o) => o.t === 'reg' ? 'reg|' + rpath(o) + '|' + o.n : o.t === 'svc' ? 'svc|' + o.n : o.t === 'task' ? 'task|' + o.p + o.n : null;
 const val = (o, opts) => (typeof o.v === 'function' ? o.v(opts || {}) : o.v);
 
-function readScript(ops) {
+function readScript(ops, base) {
   const L = ['$r=@();'];
-  ops.forEach((o, i) => {
+  ops.forEach((o, k) => {
+    const i = (base || 0) + k;
     const miss = `$r+=[pscustomobject]@{i=${i};e=$false;v=$null}`;
     if (o.t === 'reg') L.push(`try{$v=Get-ItemPropertyValue -Path ${q(rpath(o))} -Name ${q(o.n)} -ErrorAction Stop;$r+=[pscustomobject]@{i=${i};e=$true;v=$v}}catch{${miss}};`);
     else if (o.t === 'svc') L.push(`try{$s=(Get-Service -Name ${q(o.n)} -ErrorAction Stop).StartType.ToString();$r+=[pscustomobject]@{i=${i};e=$true;v=$s}}catch{${miss}};`);
@@ -24,11 +25,22 @@ function readScript(ops) {
   L.push('ConvertTo-Json -InputObject @($r) -Compress');
   return L.join('\n');
 }
+// Windows limits a command line to about 32,000 characters and -EncodedCommand makes a script roughly 2.7 times longer,
+// so a big list is read in batches of about 7,000 characters of script each.
 async function read(ops) {
-  const r = await ps(readScript(ops), { timeout: 90000 });
-  const arr = json(r, []) || [], cur = {};
-  arr.forEach((x) => { cur[x.i] = { e: x.e, v: x.v }; });
-  return { ok: r.ok, cur, error: r.error };
+  const batches = []; let cur0 = [], base = 0, len = 0;
+  ops.forEach((o, i) => {
+    const n = readScript([o], 0).length;
+    if (cur0.length && len + n > 7000) { batches.push([base, cur0]); cur0 = []; base = i; len = 0; }
+    cur0.push(o); len += n;
+  });
+  if (cur0.length) batches.push([base, cur0]);
+  const cur = {}; let ok = true, error = '';
+  for (let k = 0; k < batches.length; k += 4) {
+    const rs = await Promise.all(batches.slice(k, k + 4).map(([b, list]) => ps(readScript(list, b), { timeout: 90000 })));
+    rs.forEach((r) => { if (!r.ok) { ok = false; error = error || r.error; return; } (json(r, []) || []).forEach((x) => { cur[x.i] = { e: x.e, v: x.v }; }); });
+  }
+  return { ok, cur, error };
 }
 
 function stateOf(ops, cur, opts) {
@@ -104,4 +116,4 @@ async function detectAll(defs) {
   });
   return { ok: true, state: out };
 }
-module.exports = { reg, svc, task, cmd, apply, detectAll, read, stateOf, applyScript };
+module.exports = { reg, svc, task, cmd, apply, detectAll, read, stateOf, applyScript, readScript };
