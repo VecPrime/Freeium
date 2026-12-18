@@ -155,7 +155,7 @@ async function cleanup(emit) {
       const stop = svc ? `Stop-Service ${svc} -Force -ErrorAction SilentlyContinue;` : '';
       const start = svc ? `Start-Service ${svc} -ErrorAction SilentlyContinue;` : '';
       const filter = filt ? `$f='${filt}'.Split(',');` : `$f=$null;`;
-      script = `${stop}$freed=0;foreach($d in @(${paths})){$d=[string]$d;$t=$d.TrimEnd('\\');if($d.Length -lt 20 -or -not [IO.Path]::IsPathRooted($d) -or $t -ieq $env:LOCALAPPDATA -or $t -ieq $env:USERPROFILE -or $t -ieq $env:APPDATA -or $t -ieq $env:SystemDrive){continue};if(-not(Test-Path $d)){continue};${filter}$items=if($f){Get-ChildItem $d -Force -File -Include $f -ErrorAction SilentlyContinue}else{Get-ChildItem $d -Force -ErrorAction SilentlyContinue};foreach($it in $items){$sz=0;if($it.PSIsContainer){$sz=(Get-ChildItem $it.FullName -Recurse -Force -File -ErrorAction SilentlyContinue|Measure-Object Length -Sum).Sum}else{$sz=$it.Length};Remove-Item $it.FullName -Recurse -Force -ErrorAction SilentlyContinue;if(-not(Test-Path $it.FullName)){$freed+=[int64]$sz}}};${start}Write-Output ('FREED:'+$freed)`;
+      script = `${stop}$freed=0;foreach($d in @(${paths})){$d=[string]$d;$t=$d.TrimEnd('\\');if($d.Length -lt 20 -or -not [IO.Path]::IsPathRooted($d) -or $t -ieq $env:LOCALAPPDATA -or $t -ieq $env:USERPROFILE -or $t -ieq $env:APPDATA -or $t -ieq $env:SystemDrive){continue};if(-not(Test-Path $d)){continue};${filter}$items=if($f){Get-ChildItem $d -Force -File -ErrorAction SilentlyContinue|Where-Object{$n=$_.Name;@($f|Where-Object{$n -like $_}).Count -gt 0}}else{Get-ChildItem $d -Force -ErrorAction SilentlyContinue};foreach($it in $items){if($it.Attributes -band [IO.FileAttributes]::ReparsePoint){continue};$sz=0;if($it.PSIsContainer){$sz=(Get-ChildItem -LiteralPath $it.FullName -Recurse -Force -File -ErrorAction SilentlyContinue|Measure-Object Length -Sum).Sum;try{[IO.Directory]::Delete($it.FullName,$true)}catch{}}else{$sz=$it.Length;Remove-Item -LiteralPath $it.FullName -Force -ErrorAction SilentlyContinue};if(-not(Test-Path -LiteralPath $it.FullName)){$freed+=[int64]$sz}}};${start}Write-Output ('FREED:'+$freed)`;
     }
     const r = await ps(script, { timeout: 300000, eap: 'Continue' });
     const f = r.ok ? +((r.out.match(/FREED:(\d+)/) || [])[1] || 0) : 0;
@@ -168,6 +168,9 @@ async function cleanup(emit) {
 // ---- Debloat ----
 const BLOAT_APPX = /Clipchamp|BingNews|BingWeather|BingSearch|SolitaireCollection|GetHelp|Getstarted|WindowsFeedbackHub|ZuneMusic|ZuneVideo|MicrosoftOfficeHub|People|SkypeApp|MixedReality|3DBuilder|Microsoft3DViewer|OneConnect|MicrosoftTeams|Todos|PowerAutomate|Office\.Sway|WindowsMaps|YourPhone|Disney|Spotify|TikTok|Instagram|Facebook|LinkedIn|Netflix|CandyCrush|king\.com/i;
 const BLOAT_PROG = /McAfee|Norton|WildTangent|Candy Crush|Booking\.com|Amazon (Assistant|Browser)|Dropbox (Promotion|Offer)|ExpressVPN|AVG |Avast|CyberLink|Cortana|PremiereCopilot|Xbox Game Bar Plugin/i;
+// Never offered for removal and refused if asked: Store, WinGet, system apps, runtimes, drivers and the Edge/WebView2 runtime.
+const PROT_APPX = /^(Microsoft\.(WindowsStore|StorePurchaseApp|DesktopAppInstaller|SecHealthUI|ScreenSketch|Windows\.Photos|WindowsCalculator|WindowsTerminal|Paint|WindowsNotepad|GamingServices|XboxIdentityProvider|XboxGamingOverlay|Xbox\.TCUI|XboxSpeechToTextOverlay|WindowsAppRuntime|VCLibs|UI\.Xaml|NET\.|WebpImageExtension|HEIFImageExtension|VP9VideoExtensions|HEVCVideoExtension|AV1VideoExtension|MPEG2VideoExtension|RawImageExtension|WindowsCamera|MicrosoftEdge|Edge|AAD|CredDialogHost|LockApp|AccountsControl|AsyncTextService|BioEnrollment|ShellExperienceHost|Windows\.)|NVIDIACorp\.|RealtekSemiconductorCorp\.|AdvancedMicroDevicesInc|Intel|DolbyLaboratories|MicrosoftWindows\.|Windows\.)/i;
+const PROT_PROG = /^(Microsoft Edge|Microsoft Edge WebView2|NVIDIA (Graphics Driver|HD Audio|PhysX|FrameView|App)|AMD (Software|Chipset|Radeon)|Intel\(R\)|Realtek|Windows Driver Package|Microsoft Update Health)/i;
 const col = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return 'hsl(' + h + ',38%,32%)'; };
 const fmt = (b) => (b > 0 ? (b >= 2 ** 30 ? (b / 2 ** 30).toFixed(2) + ' GB' : Math.max(1, Math.round(b / 2 ** 20)) + ' MB') : 'N/A');
 
@@ -205,21 +208,33 @@ Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {-not $_.IsFramewor
 ConvertTo-Json -InputObject $o -Depth 4 -Compress`, { timeout: 240000, eap: 'Continue' });
   if (!r.ok) return r;
   const d = json(r, { prog: [], appx: [] }) || {}, A = (x) => (Array.isArray(x) ? x : x ? [x] : []);
-  const IC = await debIcons(A(d.prog), A(d.appx)).catch(() => ({}));
   const dd = (s) => (s && /^\d{8}$/.test(s) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6) : 'Unknown');
+  d.prog = A(d.prog).filter((p) => !PROT_PROG.test(p.name || '')); d.appx = A(d.appx).filter((p) => !PROT_APPX.test(p.name || ''));
+  const IC = await debIcons(A(d.prog), A(d.appx)).catch(() => ({}));
   const D = A(d.prog).map((p, i) => [p.name, p.ver || '', p.kb > 0 ? fmt(p.kb * 1024) : 'N/A', dd(p.date), col(p.name), (p.name || '?')[0].toUpperCase(), BLOAT_PROG.test(p.name) ? 1 : 0, { k: 'prog', quiet: p.quiet || '', un: p.un || '', ico: IC['p' + i] ? 'data:image/png;base64,' + IC['p' + i] : '' }]);
   const S = A(d.appx).map((p, i) => { const nice = p.name.replace(/^Microsoft\./, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\./g, ' '); return [nice, p.ver, fmt(p.size), 'Unknown', col(p.name), nice[0].toUpperCase(), BLOAT_APPX.test(p.name) ? 1 : 0, { k: 'appx', full: p.full, id: p.name, ico: IC['a' + i] ? 'data:image/png;base64,' + IC['a' + i] : '' }]; });
   return { ok: true, D, S };
+}
+// Runs a registry uninstall string exactly as written, through cmd.exe with its quotes intact (PowerShell re-quotes and breaks them).
+function runCmd(line, timeout) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve({ ok: false, error: 'Windows only' });
+    const p = require('child_process').spawn('cmd.exe', ['/d', '/s', '/c', '"' + String(line) + '"'], { windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' });
+    const t = setTimeout(() => { try { p.kill(); } catch (e) {} }, timeout || 900000);
+    p.on('close', (code) => { clearTimeout(t); resolve(code === 0 || code === 3010 || code === 1641 ? { ok: true } : { ok: false, error: 'The uninstaller exited with code ' + code }); });
+    p.on('error', (e) => { clearTimeout(t); resolve({ ok: false, error: e.message }); });
+  });
 }
 async function debRemove(items) {
   const out = {};
   for (const it of items) {
     const x = it.x || {};
     let r;
-    if (x.k === 'appx') r = await ps(`Get-AppxPackage -Name ${q(x.id)} -AllUsers -ErrorAction SilentlyContinue|Remove-AppxPackage -AllUsers -ErrorAction Stop`, { timeout: 180000 });
-    else if (x.quiet) r = await stream(`cmd /c ${x.quiet}`, () => {}, { timeout: 900000 });
+    if ((x.k === 'appx' && PROT_APPX.test(String(x.id || ''))) || (x.k !== 'appx' && PROT_PROG.test(String(it.n || '')))) r = { ok: false, error: 'Freeium keeps this item because Windows or your drivers need it' };
+    else if (x.k === 'appx') r = await ps(`Get-AppxPackage -Name ${q(x.id)} -AllUsers -ErrorAction SilentlyContinue|Remove-AppxPackage -AllUsers -ErrorAction Stop`, { timeout: 180000 });
+    else if (x.quiet) r = await runCmd(x.quiet);
     else if (/msiexec/i.test(x.un || '') && /\{[0-9A-F-]{36}\}/i.test(x.un)) r = await stream(`msiexec /x ${(x.un.match(/\{[0-9A-F-]{36}\}/i) || [])[0]} /qn /norestart`, () => {}, { timeout: 900000 });
-    else if (x.un) r = await stream(`cmd /c ${x.un}`, () => {}, { timeout: 900000 });
+    else if (x.un) r = await runCmd(x.un);
     else r = { ok: false, error: 'No uninstaller found' };
     out[it.n] = r.ok ? { ok: true } : { ok: false, error: r.error };
   }
