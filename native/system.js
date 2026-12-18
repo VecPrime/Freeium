@@ -111,7 +111,6 @@ const TW = {
     set(DNSC, 'CacheHashTableBucketSize', 'DWord', 1) + set(DNSC, 'CacheHashTableSize', 'DWord', 384) + set(DNSC, 'MaxCacheEntryTtlLimit', 'DWord', 64000) + set(DNSC, 'MaxSOACacheEntryTtlLimit', 'DWord', 301),
     ['CacheHashTableBucketSize', 'CacheHashTableSize', 'MaxCacheEntryTtlLimit', 'MaxSOACacheEntryTtlLimit'].map((n) => del(DNSC, n)).join('')
   ],
-  tun: ['netsh int tcp set global autotuninglevel=restricted | Out-Null;', 'netsh int tcp set global autotuninglevel=normal | Out-Null;'],
   rss: ['netsh int tcp set global rss=enabled | Out-Null;', ''],
   lso: ["Get-NetAdapter -Physical | ForEach-Object { try { Disable-NetAdapterLso -Name $_.Name } catch {} };", "Get-NetAdapter -Physical | ForEach-Object { try { Enable-NetAdapterLso -Name $_.Name } catch {} };"],
   res: [set('HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Psched', 'NonBestEffortLimit', 'DWord', 0), del('HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Psched', 'NonBestEffortLimit')],
