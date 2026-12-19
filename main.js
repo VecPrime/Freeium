@@ -123,7 +123,7 @@ else {
       'res.shortcut': async (name) => { if (name === 'Go to BIOS' && !(await confirm('Restart this PC into BIOS/UEFI setup in 5 seconds? Save your work first.'))) return { ok: false, cancelled: true, error: 'cancelled' }; return misc.shortcut(name); },
       'res.link': (name) => { const u = misc.LINKS[name]; if (!u) return { ok: false, error: 'No link' }; shell.openExternal(u); return { ok: true }; },
       'res.auto': async (i) => { if (i === 3 && !(await confirm('This resets Winsock and the TCP/IP stack. Static IP settings are cleared and VPN or network software may need setting up again. Restart your PC afterwards. Continue?'))) return { ok: false, cancelled: true, error: 'Cancelled' }; return misc.automation(i, emit).then((r) => { if (r && r.open) shell.openExternal(r.open); return r; }); },
-      'sys.cleanup': () => misc.cleanup(emit),
+      'sys.cleanup': (only) => misc.cleanup(emit, only),
       'sys.info': () => misc.shortcut('Open System Information'),
       'game.cfgInfo': (name, keys) => gamecfg.info(String(name), Array.isArray(keys) ? keys.map(String) : []),
       'game.cfgApply': (name, ops, lock) => gamecfg.apply(String(name), Array.isArray(ops) ? ops : [], !!lock),

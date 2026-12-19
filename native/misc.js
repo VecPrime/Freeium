@@ -140,12 +140,15 @@ const CLEAN = [
   ['Browser caches', ['$env:LOCALAPPDATA+"\\Google\\Chrome\\User Data\\Default\\Cache"', '$env:LOCALAPPDATA+"\\Google\\Chrome\\User Data\\Default\\Code Cache"', '$env:LOCALAPPDATA+"\\Microsoft\\Edge\\User Data\\Default\\Cache"', '$env:LOCALAPPDATA+"\\Microsoft\\Edge\\User Data\\Default\\Code Cache"', '$env:LOCALAPPDATA+"\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Cache"']],
   ['Recycle Bin', null],
 ];
-async function cleanup(emit) {
+async function cleanup(emit, only) {
   const say = (d) => emit && emit('clean:step', d);
   const out = []; let total = 0;
-  for (let i = 0; i < CLEAN.length; i++) {
-    const [label, dirs, svc, filt] = CLEAN[i];
-    say({ i, n: CLEAN.length, label, state: 'start', freed: total });
+  const pick = Array.isArray(only) ? CLEAN.map((_, k) => k).filter((k) => only.includes(k)) : CLEAN.map((_, k) => k);
+  if (!pick.length) return { ok: false, error: 'Nothing selected' };
+  for (let j = 0; j < pick.length; j++) {
+    const i = j;
+    const [label, dirs, svc, filt] = CLEAN[pick[j]];
+    say({ i, n: pick.length, label, state: 'start', freed: total });
     let script;
     if (!dirs) {
       script = `$b=0;try{$sh=New-Object -ComObject Shell.Application;$rb=$sh.NameSpace(10);foreach($x in $rb.Items()){$b+=[int64]$x.Size}}catch{};try{Clear-RecycleBin -Force -ErrorAction SilentlyContinue}catch{};Write-Output ('FREED:'+$b)`;
@@ -160,7 +163,7 @@ async function cleanup(emit) {
     const r = await ps(script, { timeout: 300000, eap: 'Continue' });
     const f = r.ok ? +((r.out.match(/FREED:(\d+)/) || [])[1] || 0) : 0;
     total += f; out.push({ label, freed: f });
-    say({ i, n: CLEAN.length, label, state: 'done', freed: total, step: f });
+    say({ i, n: pick.length, label, state: 'done', freed: total, step: f });
   }
   return { ok: true, freed: total, items: out };
 }
