@@ -26,6 +26,7 @@ const journal = require('./native/journal');
 const selfcheck = require('./native/selfcheck');
 const bench = require('./native/bench');
 const profiles = require('./native/profiles');
+const macros = require('./native/macros');
 const fs = require('fs');
 const os = require('os');
 
@@ -86,7 +87,7 @@ else {
     process.on('uncaughtException', (e) => { try { journal.err('crash', e && e.stack || e); } catch (x) {} });
     const emit0 = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, data); };
     gamecfg.init(app.getPath('userData'));
-    boost.init(app.getPath('userData'));
+    boost.init(app.getPath('userData')); macros.init(app.getPath('userData'));
     nvpi.init(app.getPath('userData'), __dirname);
     updater.init(app.getPath('userData'), app.getVersion(), path.join(__dirname, 'app'), emit0);
     const emit = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ch, data); };
@@ -104,6 +105,11 @@ else {
       'rp.enable': () => restore.enable(),
       'rp.restore': async (seq, name) => (await confirm('Restore Windows to "' + name + '"? Your PC will restart and apps installed since then may be removed.')) ? restore.restore(seq) : { ok: false, error: 'cancelled', cancelled: true },
       'rp.remove': (seq) => restore.remove(seq),
+      'mac.state': () => macros.state(),
+      'mac.start': (id, cfg) => macros.start(id, cfg),
+      'mac.stop': (id) => macros.stop(id),
+      'mac.stopAll': () => macros.stopAll(),
+      'mac.install': () => macros.install(),
       'app.installed': () => apps.installed(),
       'app.outdated': () => apps.outdated(),
       'app.install': (names) => apps.install(names, emit),
@@ -194,7 +200,7 @@ else {
     const autoCheck = () => (autoUp ? autoUp.checkForUpdates() : updater.check(uiVersion)).catch(() => {});
     setTimeout(autoCheck, 8000); setInterval(autoCheck, 30 * 60 * 1000);
     sensors.status().then(async (st) => { if (!st.pawnio) return; if (!st.lib) { const d = await sensors.ensureLib(emit0); if (!d || !d.ok) return; } sensors.start(); });
-    app.on('before-quit', () => sensors.stop());
+    app.on('before-quit', () => { sensors.stop(); macros.stopAll(); });
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());
